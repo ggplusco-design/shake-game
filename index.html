@@ -4,77 +4,35 @@
 <style>
 *{box-sizing:border-box}body{margin:0;background:#181e23;color:#fff4dc;font:17px/1.5 system-ui,sans-serif;display:grid;place-items:center;min-height:100svh;padding:18px}main{width:min(100%,420px)}header{color:#ffb564;font: bold 13px monospace;letter-spacing:.16em}h1{font-size:clamp(36px,10vw,52px);margin:0}p{margin:8px 0 16px}section{background:#ed9e55;color:#231d19;border-radius:24px;padding:20px;box-shadow:inset 0 -6px #b56839}.screen{background:#202e30;color:#aff9c8;border:7px solid #674436;border-radius:16px;text-align:center;padding:18px 4px;font: bold clamp(35px,12vw,60px) monospace}.readout{display:flex;justify-content:space-between;margin-top:16px;font-weight:800}progress{width:100%;height:22px;accent-color:#275c46}button{border:0;border-radius:14px;width:100%;padding:15px;background:#b6f6cb;color:#162e24;font:inherit;font-weight:800;cursor:pointer;touch-action:manipulation}button:active{transform:translateY(2px)}#msg{min-height:3em}output{display:block;color:#b6f6cb;overflow-wrap:anywhere;font-family:monospace}small{color:#c9c8bc}
 .screen{background:repeating-linear-gradient(0deg,#202e30 0 3px,#253436 3px 4px);text-shadow:0 0 12px #89f9b477}.screen[data-listen="yes"]{color:#ffdb87;border-color:#885b23}#signal{display:block;text-align:center;font-weight:800;padding:8px 0;min-height:2.5em}#archive{margin-top:18px;border-top:1px solid #536066;padding-top:12px;font-size:14px;color:#c4dccd}#commit{overflow-wrap:anywhere;padding:8px 0}
-</style><main><header>ROBOT REPAIR CLUB</header><h1>재부팅 정비소</h1><p>15초 안에 전기를 채워 로봇의 마지막 기억을 복원하세요.</p>
-<section><div class="screen" id="face" aria-hidden="true">[ − . − ]</div><div class="readout"><span id="charge">충전 0%</span><span id="clock">15초</span></div><progress id="meter" max="100" value="0" aria-label="충전량"></progress></section>
-<span id="signal" role="status">수리 의뢰 · 기억 테이프 3종</span>
-<p id="msg" role="status">흔들거나 눌러서 충전! 로봇이 ‘쉿’ 하면 손을 멈춰 기억을 들으세요.</p><button id="action">로봇 깨우기</button><output id="commit"></output><small id="mode"></small><div id="archive"></div></main>
+@keyframes hop{45%{transform:translateY(-6px) rotate(-3deg)}}@media(prefers-reduced-motion:no-preference){.hop{animation:hop .38s ease-out}}#face{line-height:1.4}#scene{font-size:1.4em}#sound{display:block;font-size:14px;letter-spacing:.09em}#choices{display:flex;gap:8px}#choices button{background:#ffcb87}button[hidden]{display:none}
+</style><main><header>ROBOT REPAIR CLUB</header><h1>재부팅 정비소</h1><p>고장 신고가 왔어요. 세 번 톡톡, 마지막 처방은 내 마음대로!</p>
+<section><div class="screen" id="face" aria-hidden="true"><span id="scene">📮</span><span id="sound">띵동!</span></div><div class="readout"><span id="name">우체통 봇</span><span id="charge">0%</span></div><progress id="meter" max="3" value="0" aria-label="충전량"></progress></section>
+<p id="msg" role="status"></p><button id="action"></button><div id="choices"></div><output id="commit"></output><small id="mode">휴대폰을 가볍게 흔들거나 버튼을 누르세요.</small><div id="archive"></div></main>
 <script>
 const el=id=>document.getElementById(id);
-let playing=false,energy=0,end=0,timer,lastHit=0,previous=null,round=0;
-const tapes=[
-  ['우체통 봇','반송 편지','주소가 지워져도, 맨 끝의 하트는 읽을 수 있었어.','restore the heart on a returned letter'],
-  ['등대 봇','고래의 답장','내가 세 번 깜빡이자, 먼바다에서 물기둥이 세 번 솟았어.','decode a whale reply'],
-  ['온실 봇','새벽의 발소리','매일 새벽 흙을 밟던 범인은 양철 발에 꽃가루가 묻은 나였어.','recover the midnight garden walk']
+const cases=[
+ {name:'우체통 봇',icon:'📮',calls:['편지를 삼키고 딸꾹질 중이에요.','딸꾹! 우표 한 장이 이마에 붙었어요.','딸꾹! 봉투가 날개를 폈어요.'],props:['💌','🪽'],question:'날개 달린 편지예요. 어디로 보낼까요?',ends:[['달로','🌝','달이 답장을 보냈어요. “우표 대신 분화구 도장 찍었어.”','mail the moon'],['어제의 나에게','🕰️','어제의 내가 답장했어요. “내일 우체통 조심해. 딸꾹질해.”','deliver to yesterday']]},
+ {name:'등대 봇',icon:'🗼',calls:['불을 켤 때마다 바다에서 대답이 온대요.','반짝! 물 위로 콧구멍 둘이 떠올랐어요.','뿌우! 고래가 등대와 합주하고 싶대요.'],props:['🫧','🐋'],question:'고래의 첫 공연! 어떤 곡으로 할까요?',ends:[['자장가','💤','고래가 첫 소절에 잠들었어요. 앙코르는 내일 아침입니다.','sing a whale lullaby'],['디스코','🪩','멸치 떼가 미러볼처럼 반짝여요. 고래는 꼬리로 박자를 쳐요.','host a whale disco']]},
+ {name:'온실 봇',icon:'🪴',calls:['빈 화분에서 자꾸 재채기가 난대요.','에취! 흙에서 초록색 귀가 솟았어요.','야옹! 고양이풀이 진짜 고양이가 됐어요.'],props:['🌱','🐱'],question:'새 식구에게 무엇을 줄까요?',ends:[['햇볕 한 접시','🌞','햇볕을 싹 비우더니 창가에 식빵처럼 앉았어요.','serve sunshine to the cat'],['빗방울 한 잔','🌦️','수염 끝에서 무지개가 자랐어요. 봇이 물뿌리개를 들고 줄을 섰어요.','grow rainbow whiskers']]}
 ];
-let library=[],tape,listenUntil=0,disturbed=false,heard=false;
-try{const saved=JSON.parse(localStorage.getItem('repair-tapes'));if(Array.isArray(saved))library=tapes.filter(t=>saved.includes(t[1])).map(t=>t[1])}catch{}
-function shelf(){el('archive').textContent='기억 보관함 '+library.length+'/3　'+tapes.map(t=>library.includes(t[1])?t[1]:'◇').join(' · ')}
-shelf();
-function finish(won){
-  playing=false;clearInterval(timer);window.removeEventListener('devicemotion',motion);
-  el('face').textContent=won?'[ ♥ ▿ ♥ ]':'[ − . − ]';
-  el('face').dataset.listen='no';
-  el('signal').textContent=won?tape[0]+' · '+tape[1]:'신호 끊김';
-  el('msg').textContent=won?'“'+tape[2]+'”':'전력이 부족해요. 쉿 신호가 끝나면 바로 충전을 이어 가세요.';
-  el('commit').textContent=won?'feat(robot): '+tape[3]:'';
-  if(won&&!library.includes(tape[1])){library.push(tape[1]);try{localStorage.setItem('repair-tapes',JSON.stringify(library))}catch{}shelf()}
-  el('action').textContent='다시 깨우기';
+let album=[];
+try{const saved=JSON.parse(localStorage.getItem('robot-postcards'));if(Array.isArray(saved))album=saved.filter(k=>cases.some(c=>c.ends.some(e=>e[3]===k)))}catch{}
+function shelf(){el('archive').textContent='결말 엽서 '+album.length+'/6　'+cases.flatMap(c=>c.ends.map(e=>album.includes(e[3])?e[1]:'◇')).join(' ')}
+let current=0,step=0,phase='charge',previous=null,lastShake=-Infinity,requested=false;
+function show(icon,sound,message){el('scene').textContent=icon;el('sound').textContent=sound;el('msg').textContent=message;const face=el('face');face.classList.remove('hop');void face.offsetWidth;face.classList.add('hop')}
+function reset(){const c=cases[current];phase='charge';step=0;previous=null;el('meter').value=0;el('charge').textContent='0%';el('name').textContent=c.name;el('commit').textContent='';el('choices').replaceChildren();el('action').hidden=false;el('action').textContent='톡! 충전하기';show(c.icon,'수리 접수',c.calls[0]);shelf()}
+function finish(e){phase='done';show(e[1],'수리 완료!',e[2]);if(!album.includes(e[3]))album.push(e[3]);try{localStorage.setItem('robot-postcards',JSON.stringify(album))}catch{}shelf();el('choices').replaceChildren();el('commit').textContent='feat(robot): '+e[3];el('action').hidden=false;el('action').textContent='다음 손님 부르기'}
+function hit(){if(phase!=='charge')return;const c=cases[current];step++;el('meter').value=step;el('charge').textContent=Math.round(step*100/3)+'%';navigator.vibrate?.(18);
+ if(step<3){show(c.props[step-1],step===1?'톡!':'통통!',c.calls[step]);return}
+ phase='choose';show(c.props[1],'충전 완료',c.question);el('action').hidden=true;
+ for(const ending of c.ends){const b=document.createElement('button');b.textContent=ending[0];b.onclick=()=>finish(ending);el('choices').append(b)}
 }
-function tick(){
-  const left=Math.max(0,Math.ceil((end-performance.now())/1000));
-  el('clock').textContent=left+'초';
-  if(!left){finish(false);return}
-  if(listenUntil && performance.now()>=listenUntil){
-    listenUntil=0;heard=true;energy+=disturbed?0:24;paint();
-    el('signal').textContent=disturbed?'잡음! 다시 충전하세요':'기억 포착 +24% · 다시 충전!';
-    el('action').textContent='⚡ 충전';el('face').dataset.listen='no';
-  }
-  el('face').textContent=listenUntil?'[ − ω − ]':energy>50?'[ o ▿ o ]':'[ · _ · ]';
-}
-function paint(){el('meter').value=energy;el('charge').textContent='충전 '+energy+'%'}
-function hit(){
-  if(!playing)return;
-  if(performance.now()>=end){tick();return}
-  if(performance.now()-lastHit<180)return;
-  tick();if(!playing)return;
-  lastHit=performance.now();
-  if(listenUntil){if(listenUntil-lastHit<1400){disturbed=true;el('signal').textContent='잡음 감지 · 잠시 기다려요'}return}
-  energy=Math.min(100,energy+8);paint();
-  if(!heard&&energy>=40){
-    listenUntil=lastHit+1800;el('face').dataset.listen='yes';el('face').textContent='[ − ω − ]';
-    el('signal').textContent='쉿! 기억을 읽는 중';el('action').textContent='잠시 멈춰요';navigator.vibrate?.(30);
-  }
-  if(energy===100){navigator.vibrate?.([50,60,100]);finish(true)}
-}
-function motion(event){
-  const a=event.accelerationIncludingGravity;
-  if(!a||![a.x,a.y,a.z].every(Number.isFinite))return;
-  if(previous && Math.hypot(a.x-previous.x,a.y-previous.y,a.z-previous.z)>6)hit();
-  previous={x:a.x,y:a.y,z:a.z};
-}
-el('action').onclick=async()=>{
-  if(playing){hit();return}
-  const button=el('action');button.disabled=true;
-  let allowed=false;
-  try{const api=window.DeviceMotionEvent;allowed=!!api&&(!api.requestPermission||await api.requestPermission()==='granted')}catch{}
-  previous=null;lastHit=-Infinity;energy=0;round++;playing=true;end=performance.now()+15000;
-  tape=tapes.find(t=>!library.includes(t[1]))||tapes[(round-1)%tapes.length];
-  heard=false;disturbed=false;listenUntil=0;
-  el('signal').textContent=tape[0]+' · 신호 탐색 중';
-  el('mode').textContent=allowed?'움직임이 감지되지 않으면 버튼을 눌러 주세요.':'버튼 모드로 플레이할 수 있어요.';
-  if(allowed)window.addEventListener('devicemotion',motion);
-  el('meter').value=0;el('charge').textContent='충전 0%';el('commit').textContent='';
-  el('msg').textContent='흔들거나 눌러 충전하세요. ‘쉿’ 신호에 멈추면 기억 전력 +24%!';
-  button.textContent='⚡ 충전';button.disabled=false;tick();timer=setInterval(tick,100);
-};
+function motion(event){if(phase!=='charge')return;const a=event.accelerationIncludingGravity;if(!a||![a.x,a.y,a.z].every(Number.isFinite))return;
+ if(previous&&performance.now()-lastShake>550&&Math.hypot(a.x-previous.x,a.y-previous.y,a.z-previous.z)>4){lastShake=performance.now();hit()}previous={x:a.x,y:a.y,z:a.z}}
+const api=window.DeviceMotionEvent;
+if(api&&!api.requestPermission)window.addEventListener('devicemotion',motion);
+el('action').onclick=()=>{if(phase==='done'){current=(current+1)%cases.length;reset();return}
+ if(api?.requestPermission&&!requested){requested=true;api.requestPermission().then(p=>{if(p==='granted')window.addEventListener('devicemotion',motion)}).catch(()=>{})}
+ hit()};
+reset();
 </script></html>
