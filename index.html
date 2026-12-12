@@ -3,32 +3,57 @@
 <title>재부팅 정비소</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#181e23;color:#fff4dc;font:17px/1.5 system-ui,sans-serif;display:grid;place-items:center;min-height:100svh;padding:18px}main{width:min(100%,420px)}header{color:#ffb564;font: bold 13px monospace;letter-spacing:.16em}h1{font-size:clamp(36px,10vw,52px);margin:0}p{margin:8px 0 16px}section{background:#ed9e55;color:#231d19;border-radius:24px;padding:20px;box-shadow:inset 0 -6px #b56839}.screen{background:#202e30;color:#aff9c8;border:7px solid #674436;border-radius:16px;text-align:center;padding:18px 4px;font: bold clamp(35px,12vw,60px) monospace}.readout{display:flex;justify-content:space-between;margin-top:16px;font-weight:800}progress{width:100%;height:22px;accent-color:#275c46}button{border:0;border-radius:14px;width:100%;padding:15px;background:#b6f6cb;color:#162e24;font:inherit;font-weight:800;cursor:pointer;touch-action:manipulation}button:active{transform:translateY(2px)}#msg{min-height:3em}output{display:block;color:#b6f6cb;overflow-wrap:anywhere;font-family:monospace}small{color:#c9c8bc}
-</style><main><header>ROBOT REPAIR CLUB</header><h1>재부팅 정비소</h1><p>잠든 로봇에게 15초 안에 전기를 채워 주세요.</p>
+.screen{background:repeating-linear-gradient(0deg,#202e30 0 3px,#253436 3px 4px);text-shadow:0 0 12px #89f9b477}.screen[data-listen="yes"]{color:#ffdb87;border-color:#885b23}#signal{display:block;text-align:center;font-weight:800;padding:8px 0;min-height:2.5em}#archive{margin-top:18px;border-top:1px solid #536066;padding-top:12px;font-size:14px;color:#c4dccd}#commit{overflow-wrap:anywhere;padding:8px 0}
+</style><main><header>ROBOT REPAIR CLUB</header><h1>재부팅 정비소</h1><p>15초 안에 전기를 채워 로봇의 마지막 기억을 복원하세요.</p>
 <section><div class="screen" id="face" aria-hidden="true">[ − . − ]</div><div class="readout"><span id="charge">충전 0%</span><span id="clock">15초</span></div><progress id="meter" max="100" value="0" aria-label="충전량"></progress></section>
-<p id="msg" role="status">가볍게 흔들거나 버튼을 눌러 충전하세요. 눈이 별로 바뀌면 충전량이 두 배!</p><button id="action">로봇 깨우기</button><output id="commit"></output><small id="mode"></small></main>
+<span id="signal" role="status">수리 의뢰 · 기억 테이프 3종</span>
+<p id="msg" role="status">흔들거나 눌러서 충전! 로봇이 ‘쉿’ 하면 손을 멈춰 기억을 들으세요.</p><button id="action">로봇 깨우기</button><output id="commit"></output><small id="mode"></small><div id="archive"></div></main>
 <script>
 const el=id=>document.getElementById(id);
 let playing=false,energy=0,end=0,timer,lastHit=0,previous=null,round=0;
-function bonus(){return Math.floor((15000-(end-performance.now()))/1000)%5===3}
+const tapes=[
+  ['우체통 봇','반송 편지','주소가 지워져도, 맨 끝의 하트는 읽을 수 있었어.','restore the heart on a returned letter'],
+  ['등대 봇','고래의 답장','내가 세 번 깜빡이자, 먼바다에서 물기둥이 세 번 솟았어.','decode a whale reply'],
+  ['온실 봇','새벽의 발소리','매일 새벽 흙을 밟던 범인은 양철 발에 꽃가루가 묻은 나였어.','recover the midnight garden walk']
+];
+let library=[],tape,listenUntil=0,disturbed=false,heard=false;
+try{const saved=JSON.parse(localStorage.getItem('repair-tapes'));if(Array.isArray(saved))library=tapes.filter(t=>saved.includes(t[1])).map(t=>t[1])}catch{}
+function shelf(){el('archive').textContent='기억 보관함 '+library.length+'/3　'+tapes.map(t=>library.includes(t[1])?t[1]:'◇').join(' · ')}
+shelf();
 function finish(won){
   playing=false;clearInterval(timer);window.removeEventListener('devicemotion',motion);
   el('face').textContent=won?'[ ♥ ▿ ♥ ]':'[ − . − ]';
-  el('msg').textContent=won?'로봇이 눈을 떴어요. 첫 기억을 커밋 메시지로 남겼습니다.':'전력이 부족해요. 별눈이 뜰 때 연속 충전해 보세요.';
-  el('commit').textContent=won?'feat(robot): '+round+'호의 잠든 회로에 첫 심장 박동 추가':'';
+  el('face').dataset.listen='no';
+  el('signal').textContent=won?tape[0]+' · '+tape[1]:'신호 끊김';
+  el('msg').textContent=won?'“'+tape[2]+'”':'전력이 부족해요. 쉿 신호가 끝나면 바로 충전을 이어 가세요.';
+  el('commit').textContent=won?'feat(robot): '+tape[3]:'';
+  if(won&&!library.includes(tape[1])){library.push(tape[1]);try{localStorage.setItem('repair-tapes',JSON.stringify(library))}catch{}shelf()}
   el('action').textContent='다시 깨우기';
 }
 function tick(){
   const left=Math.max(0,Math.ceil((end-performance.now())/1000));
   el('clock').textContent=left+'초';
   if(!left){finish(false);return}
-  el('face').textContent=bonus()?'[ ★ o ★ ]':energy>50?'[ o ▿ o ]':'[ · _ · ]';
+  if(listenUntil && performance.now()>=listenUntil){
+    listenUntil=0;heard=true;energy+=disturbed?0:24;paint();
+    el('signal').textContent=disturbed?'잡음! 다시 충전하세요':'기억 포착 +24% · 다시 충전!';
+    el('action').textContent='⚡ 충전';el('face').dataset.listen='no';
+  }
+  el('face').textContent=listenUntil?'[ − ω − ]':energy>50?'[ o ▿ o ]':'[ · _ · ]';
 }
+function paint(){el('meter').value=energy;el('charge').textContent='충전 '+energy+'%'}
 function hit(){
   if(!playing)return;
   if(performance.now()>=end){tick();return}
   if(performance.now()-lastHit<180)return;
-  lastHit=performance.now();energy=Math.min(100,energy+(bonus()?16:8));
-  el('meter').value=energy;el('charge').textContent='충전 '+energy+'%';
+  tick();if(!playing)return;
+  lastHit=performance.now();
+  if(listenUntil){if(listenUntil-lastHit<1400){disturbed=true;el('signal').textContent='잡음 감지 · 잠시 기다려요'}return}
+  energy=Math.min(100,energy+8);paint();
+  if(!heard&&energy>=40){
+    listenUntil=lastHit+1800;el('face').dataset.listen='yes';el('face').textContent='[ − ω − ]';
+    el('signal').textContent='쉿! 기억을 읽는 중';el('action').textContent='잠시 멈춰요';navigator.vibrate?.(30);
+  }
   if(energy===100){navigator.vibrate?.([50,60,100]);finish(true)}
 }
 function motion(event){
@@ -43,10 +68,13 @@ el('action').onclick=async()=>{
   let allowed=false;
   try{const api=window.DeviceMotionEvent;allowed=!!api&&(!api.requestPermission||await api.requestPermission()==='granted')}catch{}
   previous=null;lastHit=-Infinity;energy=0;round++;playing=true;end=performance.now()+15000;
+  tape=tapes.find(t=>!library.includes(t[1]))||tapes[(round-1)%tapes.length];
+  heard=false;disturbed=false;listenUntil=0;
+  el('signal').textContent=tape[0]+' · 신호 탐색 중';
   el('mode').textContent=allowed?'움직임이 감지되지 않으면 버튼을 눌러 주세요.':'버튼 모드로 플레이할 수 있어요.';
   if(allowed)window.addEventListener('devicemotion',motion);
   el('meter').value=0;el('charge').textContent='충전 0%';el('commit').textContent='';
-  el('msg').textContent='가볍게 흔들거나 충전 버튼을 누르세요. ★ 눈은 두 배 충전!';
+  el('msg').textContent='흔들거나 눌러 충전하세요. ‘쉿’ 신호에 멈추면 기억 전력 +24%!';
   button.textContent='⚡ 충전';button.disabled=false;tick();timer=setInterval(tick,100);
 };
 </script></html>
